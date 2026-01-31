@@ -99,3 +99,11 @@ Or run the JAR with the wrapper script (loads `.env` automatically). Stderr is r
 - `RecipeTools` - MCP tools: add_recipe, parse_and_add_recipe
 - `RecipeParseService` - Uses Spring AI to extract structured recipe from text
 - `RecipeMapper` - Maps between internal models and Paprika API format
+
+## Credits
+
+This project relies on excellent reverse-engineering work from the Paprika community:
+
+- **[paprika-api.md](https://gist.github.com/mattdsteele/7386ec363badfdeaad05a418b9a1f30a)** by [Matt Steele](https://gist.github.com/mattdsteele) — Documents the Paprika sync API (Basic auth, `POST /sync/recipe/{uid}/` with multipart gzipped JSON), recipe format, and endpoint patterns. Essential reference for implementing recipe upload.
+
+- **[Kappari](https://github.com/johnwbyrd/kappari)** by [John Byrd](https://github.com/johnwbyrd) — Comprehensive reverse-engineering of Paprika 3's API and SQLite database. Includes detailed documentation on authentication, endpoints, encoding, schema, and crypto. Used to validate our v1 sync implementation and understand v2 API differences.
