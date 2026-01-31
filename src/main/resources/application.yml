@@ -1,0 +1,18 @@
+spring:
+  main:
+    banner-mode: off
+    web-application-type: none
+
+spring.ai.mcp.server:
+  stdio: true
+  name: paprika3-mcp-server
+  version: 0.0.1
+
+# Paprika API - credentials via environment variables
+paprika:
+  api:
+    base-url: https://www.paprikaapp.com/api/v1
+
+# OpenAI for parse_and_add_recipe - API key via OPENAI_API_KEY env var
+spring.ai.openai:
+  api-key: ${OPENAI_API_KEY:}
