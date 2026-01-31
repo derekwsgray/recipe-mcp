@@ -2,7 +2,11 @@ package com.paprika.mcp.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paprika.mcp.model.PaprikaRecipe;
+import com.paprika.mcp.model.SyncApiResponse;
+import com.paprika.mcp.model.SyncCategory;
+import com.paprika.mcp.model.SyncRecipeDetail;
 import com.paprika.mcp.model.SyncRecipePayload;
+import com.paprika.mcp.model.SyncRecipeRef;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
@@ -19,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -68,10 +73,7 @@ public class PaprikaClient {
    * @return the recipe uid
    */
   public String addRecipe(PaprikaRecipe recipe) {
-    if (email == null || email.isBlank() || password == null || password.isBlank()) {
-      throw new PaprikaAuthException(
-          "Paprika credentials not configured. Set PAPRIKA_EMAIL and PAPRIKA_PASSWORD environment variables.");
-    }
+    ensureCredentials();
 
     PaprikaRecipe recipeWithIds = ensureRecipeIds(recipe);
     SyncRecipePayload payload = toSyncPayload(recipeWithIds);
@@ -101,6 +103,68 @@ public class PaprikaClient {
 
     log.info("Recipe added to Paprika: {}", payload.name());
     return payload.uid();
+  }
+
+  /**
+   * List all recipe references (uid + hash).
+   */
+  public List<SyncRecipeRef> getRecipes() {
+    ensureCredentials();
+    SyncApiResponse<List<SyncRecipeRef>> response =
+        restClient
+            .get()
+            .uri("sync/recipes/")
+            .retrieve()
+            .body(
+                new ParameterizedTypeReference<SyncApiResponse<List<SyncRecipeRef>>>() {});
+    return handleResponse(response, List.of());
+  }
+
+  /**
+   * Fetch a single recipe by uid.
+   */
+  public SyncRecipeDetail getRecipe(String uid) {
+    ensureCredentials();
+    SyncApiResponse<SyncRecipeDetail> response =
+        restClient
+            .get()
+            .uri("sync/recipe/{uid}/", uid)
+            .retrieve()
+            .body(new ParameterizedTypeReference<SyncApiResponse<SyncRecipeDetail>>() {});
+    return handleResponse(response, null);
+  }
+
+  /**
+   * List all categories (tags).
+   */
+  public List<SyncCategory> getCategories() {
+    ensureCredentials();
+    SyncApiResponse<List<SyncCategory>> response =
+        restClient
+            .get()
+            .uri("sync/categories/")
+            .retrieve()
+            .body(
+                new ParameterizedTypeReference<SyncApiResponse<List<SyncCategory>>>() {});
+    return handleResponse(response, List.of());
+  }
+
+  private void ensureCredentials() {
+    if (email == null || email.isBlank() || password == null || password.isBlank()) {
+      throw new PaprikaAuthException(
+          "Paprika credentials not configured. Set PAPRIKA_EMAIL and PAPRIKA_PASSWORD environment variables.");
+    }
+  }
+
+  private <T> T handleResponse(SyncApiResponse<T> response, T defaultValue) {
+    if (response == null) {
+      return defaultValue;
+    }
+    if (response.error() != null) {
+      throw new PaprikaAuthException(
+          "Paprika API error: " + response.error().message());
+    }
+    return response.result() != null ? response.result() : defaultValue;
   }
 
   private PaprikaRecipe ensureRecipeIds(PaprikaRecipe recipe) {

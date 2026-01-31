@@ -5,9 +5,15 @@ import com.paprika.mcp.client.PaprikaClient;
 import com.paprika.mcp.mapper.RecipeMapper;
 import com.paprika.mcp.model.PaprikaRecipe;
 import com.paprika.mcp.model.RecipeInput;
+import com.paprika.mcp.model.SyncCategory;
+import com.paprika.mcp.model.SyncRecipeDetail;
+import com.paprika.mcp.model.SyncRecipeRef;
 import com.paprika.mcp.service.RecipeParseService;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
@@ -18,8 +24,8 @@ import org.springframework.web.client.RestClient;
 
 /**
  * MCP tools for Paprika recipe management.
- * add_recipe: Add a structured recipe to Paprika.
- * parse_and_add_recipe: Parse raw text or URL content, structure with AI, then add to Paprika.
+ * add_recipe, parse_and_add_recipe: Add recipes.
+ * list_categories, get_recipe, list_recipes, search_recipes: Browse and search recipes.
  */
 @Component
 public class RecipeTools {
@@ -120,6 +126,171 @@ public class RecipeTools {
       log.error("Failed to parse and add recipe", e);
       return "Error: " + e.getMessage();
     }
+  }
+
+  @Tool(
+      name = "list_categories",
+      description =
+          "List all recipe categories/tags in the user's Paprika account (e.g. Dinner, Chicken,"
+              + " Desserts). Use this to see available tags for searching.")
+  public String listCategories() {
+    try {
+      List<SyncCategory> categories = paprikaClient.getCategories();
+      if (categories.isEmpty()) {
+        return "No categories found in Paprika.";
+      }
+      return categories.stream()
+          .map(c -> "• " + c.name() + " (uid: " + c.uid() + ")")
+          .collect(Collectors.joining("\n"));
+    } catch (PaprikaAuthException e) {
+      log.warn("Paprika auth failed: {}", e.getMessage());
+      return "Error: " + e.getMessage();
+    } catch (Exception e) {
+      log.error("Failed to list categories", e);
+      return "Error: " + e.getMessage();
+    }
+  }
+
+  @Tool(
+      name = "get_recipe",
+      description =
+          "Fetch a full recipe by its UID. Use list_recipes or search_recipes first to find the"
+              + " UID.")
+  public String getRecipe(
+      @ToolParam(description = "Recipe UID (e.g. from list_recipes)", required = true) String uid) {
+    try {
+      SyncRecipeDetail recipe = paprikaClient.getRecipe(uid);
+      if (recipe == null) {
+        return "Recipe not found.";
+      }
+      return formatRecipe(recipe);
+    } catch (PaprikaAuthException e) {
+      log.warn("Paprika auth failed: {}", e.getMessage());
+      return "Error: " + e.getMessage();
+    } catch (Exception e) {
+      log.error("Failed to get recipe", e);
+      return "Error: " + e.getMessage();
+    }
+  }
+
+  @Tool(
+      name = "list_recipes",
+      description =
+          "List all recipes in the user's Paprika account. Returns recipe names and UIDs. Use"
+              + " get_recipe(uid) to fetch full details for a specific recipe.")
+  public String listRecipes() {
+    try {
+      List<SyncRecipeRef> refs = paprikaClient.getRecipes();
+      if (refs.isEmpty()) {
+        return "No recipes found in Paprika.";
+      }
+      List<SyncRecipeDetail> details = new ArrayList<>();
+      int limit = Math.min(refs.size(), 60);
+      for (int i = 0; i < limit; i++) {
+        try {
+          SyncRecipeDetail r = paprikaClient.getRecipe(refs.get(i).uid());
+          if (r != null) {
+            details.add(r);
+          }
+        } catch (Exception e) {
+          log.debug("Could not fetch recipe {}: {}", refs.get(i).uid(), e.getMessage());
+        }
+      }
+      return details.stream()
+          .map(r -> "• " + r.name() + " (uid: " + r.uid() + ")")
+          .collect(Collectors.joining("\n"));
+    } catch (PaprikaAuthException e) {
+      log.warn("Paprika auth failed: {}", e.getMessage());
+      return "Error: " + e.getMessage();
+    } catch (Exception e) {
+      log.error("Failed to list recipes", e);
+      return "Error: " + e.getMessage();
+    }
+  }
+
+  @Tool(
+      name = "search_recipes",
+      description =
+          "Search recipes by name or by category/tag (e.g. Dinner, Chicken, Desserts). Returns"
+              + " matching recipes with full details. Use list_categories to see available tags.")
+  public String searchRecipes(
+      @ToolParam(
+              description =
+                  "Search query: recipe name (partial match) or category name (e.g. Chicken, Dinner)",
+              required = true)
+          String query,
+      @ToolParam(
+              description =
+                  "Max number of recipes to return (default 20). Lower values are faster.",
+              required = false)
+          Integer limit) {
+    try {
+      int maxResults = limit != null && limit > 0 ? Math.min(limit, 50) : 20;
+      List<SyncCategory> categories = paprikaClient.getCategories();
+      Map<String, String> categoryNameToUid =
+          categories.stream()
+              .collect(Collectors.toMap(c -> c.name().toLowerCase(), SyncCategory::uid, (a, b) -> a));
+
+      String categoryUid = categoryNameToUid.get(query.trim().toLowerCase());
+      List<SyncRecipeRef> refs = paprikaClient.getRecipes();
+      List<SyncRecipeDetail> matches = new ArrayList<>();
+
+      for (SyncRecipeRef ref : refs) {
+        if (matches.size() >= maxResults) {
+          break;
+        }
+        try {
+          SyncRecipeDetail r = paprikaClient.getRecipe(ref.uid());
+          if (r == null) {
+            continue;
+          }
+          boolean matchesName =
+              r.name() != null && r.name().toLowerCase().contains(query.toLowerCase());
+          boolean matchesCategory =
+              categoryUid != null
+                  && r.categories() != null
+                  && r.categories().contains(categoryUid);
+          if (matchesName || matchesCategory) {
+            matches.add(r);
+          }
+        } catch (Exception e) {
+          log.debug("Could not fetch recipe {}: {}", ref.uid(), e.getMessage());
+        }
+      }
+
+      if (matches.isEmpty()) {
+        return "No recipes found matching '" + query + "'.";
+      }
+      return matches.stream().map(this::formatRecipe).collect(Collectors.joining("\n\n---\n\n"));
+    } catch (PaprikaAuthException e) {
+      log.warn("Paprika auth failed: {}", e.getMessage());
+      return "Error: " + e.getMessage();
+    } catch (Exception e) {
+      log.error("Failed to search recipes", e);
+      return "Error: " + e.getMessage();
+    }
+  }
+
+  private String formatRecipe(SyncRecipeDetail r) {
+    StringBuilder sb = new StringBuilder();
+    sb.append("# ").append(r.name()).append("\n\n");
+    if (r.description() != null && !r.description().isBlank()) {
+      sb.append(r.description()).append("\n\n");
+    }
+    if (r.prepTime() != null && !r.prepTime().isBlank()) {
+      sb.append("**Prep:** ").append(r.prepTime()).append("  ");
+    }
+    if (r.cookTime() != null && !r.cookTime().isBlank()) {
+      sb.append("**Cook:** ").append(r.cookTime()).append("  ");
+    }
+    if (r.servings() != null && !r.servings().isBlank()) {
+      sb.append("**Servings:** ").append(r.servings());
+    }
+    sb.append("\n\n");
+    sb.append("## Ingredients\n\n").append(r.ingredients() != null ? r.ingredients() : "").append("\n\n");
+    sb.append("## Directions\n\n").append(r.directions() != null ? r.directions() : "").append("\n\n");
+    sb.append("*(uid: ").append(r.uid()).append(")*");
+    return sb.toString();
   }
 
   private String fetchTextIfUrl(String textOrUrl) {
