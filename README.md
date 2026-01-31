@@ -1,11 +1,18 @@
 # Paprika3 MCP Server
 
-An MCP (Model Context Protocol) server that enables LLMs to add recipes to a Paprika Recipe Manager account. Users can ask an AI to "Add this recipe to my Paprika account" from a webpage, text, or conversation.
+An MCP (Model Context Protocol) server that enables LLMs to add, browse, and search recipes in a Paprika Recipe Manager account. Users can ask an AI to "Add this recipe to my Paprika account" or "What Chicken recipes do I have?" from a webpage, text, or conversation.
 
 ## Features
 
+### Adding recipes
 - **add_recipe**: Add a structured recipe (name, ingredients, directions, etc.) directly to Paprika
 - **parse_and_add_recipe**: Parse raw recipe text or fetch from a URL, extract structured data using AI, then add to Paprika
+
+### Browsing and searching
+- **list_categories**: List all recipe categories/tags (e.g. Dinner, Chicken, Desserts)
+- **list_recipes**: List all recipes with names and UIDs
+- **get_recipe**: Fetch a full recipe by UID (ingredients, directions, metadata)
+- **search_recipes**: Search by recipe name (partial match) or category/tag (e.g. "Chicken", "Dinner")
 
 ## Requirements
 
@@ -95,8 +102,8 @@ Or run the JAR with the wrapper script (loads `.env` automatically). Stderr is r
 
 ## Project Structure
 
-- `PaprikaClient` - REST client for Paprika API (login, recipe upload)
-- `RecipeTools` - MCP tools: add_recipe, parse_and_add_recipe
+- `PaprikaClient` - REST client for Paprika sync API (Basic auth, recipe upload, GET recipes/categories)
+- `RecipeTools` - MCP tools: add_recipe, parse_and_add_recipe, list_categories, list_recipes, get_recipe, search_recipes
 - `RecipeParseService` - Uses Spring AI to extract structured recipe from text
 - `RecipeMapper` - Maps between internal models and Paprika API format
 
