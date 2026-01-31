@@ -1,0 +1,101 @@
+# Paprika3 MCP Server
+
+An MCP (Model Context Protocol) server that enables LLMs to add recipes to a Paprika Recipe Manager account. Users can ask an AI to "Add this recipe to my Paprika account" from a webpage, text, or conversation.
+
+## Features
+
+- **add_recipe**: Add a structured recipe (name, ingredients, directions, etc.) directly to Paprika
+- **parse_and_add_recipe**: Parse raw recipe text or fetch from a URL, extract structured data using AI, then add to Paprika
+
+## Requirements
+
+- Java 21+
+- Paprika account credentials
+- OpenAI API key (optional; required only for `parse_and_add_recipe`; without it, the server starts and `add_recipe` works, but `parse_and_add_recipe` returns a helpful error)
+
+## Quick Start (Downloaded JAR)
+
+If you downloaded the JAR (e.g. from a release):
+
+1. **Create a folder** and put these files in it:
+   - `paprika3-mcp-server-0.0.1-SNAPSHOT.jar`
+   - `run-paprika-mcp.sh`
+   - `.env` (create from `.env.example`)
+
+2. **Create `.env`** with your credentials:
+   ```
+   PAPRIKA_EMAIL=your-email@example.com
+   PAPRIKA_PASSWORD=your-password
+   OPENAI_API_KEY=sk-your-openai-key
+   ```
+
+3. **Make the script executable:**
+   ```bash
+   chmod +x run-paprika-mcp.sh
+   ```
+
+4. **Configure Claude Desktop** — edit `~/.config/Claude/claude_desktop_config.json`:
+   ```json
+   {
+     "mcpServers": {
+       "paprika": {
+         "command": "/full/path/to/run-paprika-mcp.sh"
+       }
+     }
+   }
+   ```
+
+5. **Restart Claude Desktop**
+
+## Configuration
+
+Copy `.env.example` to `.env` and fill in your values. `bootRun` automatically loads `.env`:
+
+```bash
+cp .env.example .env
+# edit .env with your credentials
+./gradlew bootRun
+```
+
+| Variable | Description |
+|----------|-------------|
+| `PAPRIKA_EMAIL` | Your Paprika account email |
+| `PAPRIKA_PASSWORD` | Your Paprika account password |
+| `OPENAI_API_KEY` | OpenAI API key (optional; enables AI-powered `parse_and_add_recipe`) |
+
+## Building from Source
+
+```bash
+./gradlew build
+```
+
+The JAR is output to `build/libs/paprika3-mcp-server-0.0.1-SNAPSHOT.jar`. Copy `run-paprika-mcp.sh` and `.env.example` into that directory for distribution.
+
+## Running (Developers)
+
+`bootRun` automatically loads `.env`:
+
+```bash
+cp .env.example .env
+# edit .env with your credentials
+./gradlew bootRun
+```
+
+Or run the JAR with the wrapper script (loads `.env` automatically). Stderr is redirected to `paprika-mcp-server.log` so MCP stdout stays clean:
+
+```bash
+./run-paprika-mcp.sh
+```
+
+## Testing
+
+```bash
+./gradlew test
+```
+
+## Project Structure
+
+- `PaprikaClient` - REST client for Paprika API (login, recipe upload)
+- `RecipeTools` - MCP tools: add_recipe, parse_and_add_recipe
+- `RecipeParseService` - Uses Spring AI to extract structured recipe from text
+- `RecipeMapper` - Maps between internal models and Paprika API format
